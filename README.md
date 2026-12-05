@@ -1,6 +1,6 @@
 # CloudProject: Blue-Green CI/CD on AWS
 
-**SET 472 Cloud Computing, Topic 15** · Egyptian Chinese University · Dr. Cherry Aly
+**SET 472 Cloud Computing, Topic 15** · Egyptian Chinese University · 
 
 A Flask demo site deployed from GitHub to Amazon EC2. Each release starts in the inactive Docker slot, passes a health check, and then receives traffic through Nginx. A failed check after the switch restores the previous route.
 
