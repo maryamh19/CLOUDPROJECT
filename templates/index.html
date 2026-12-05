@@ -27,6 +27,34 @@
             Automated Deployment | Blue-Green Strategy
         </p>
     </div>
+<p id="release-details">Loading release details…</p>
 
+<script>
+  async function showReleaseDetails() {
+    const target = document.getElementById("release-details");
+
+    try {
+      const health = await fetch("/health", { cache: "no-store" });
+      if (!health.ok) throw new Error("Health check failed");
+      const { version } = await health.json();
+
+      const url = new URL("https://3j4m438fl2.execute-api.eu-north-1.amazonaws.com/release");
+      url.searchParams.set("version", version);
+
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Release API unavailable");
+      const release = await response.json();
+
+      const link = document.createElement("a");
+      link.href = release.run_url;
+      link.textContent = "View deployment run";
+      target.replaceChildren(`Commit ${release.commit} · `, link);
+    } catch {
+      target.textContent = "Release details are unavailable.";
+    }
+  }
+
+  showReleaseDetails();
+</script>
 </body>
 </html>
