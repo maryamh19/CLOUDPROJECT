@@ -70,3 +70,55 @@ jobs:
         run: |
           docker build -f Dockerfile -t "$REGISTRY/$REPOSITORY:$IMAGE_TAG" .
           docker push "$REGISTRY/$REPOSITORY:$IMAGE_TAG"
+  deploy:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: cloudproject-production
+      cancel-in-progress: false
+    env:
+      INSTANCE_ID: i-02ae804ae652367a4
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+          allowed-account-ids: '895660861253'
+
+      - name: Deploy through Systems Manager
+        shell: bash
+        run: |
+          version="release-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          command_id="$(aws ssm send-command \
+            --document-name CloudProjectDeploy \
+            --document-version '1' \
+            --instance-ids "$INSTANCE_ID" \
+            --parameters "CommitSha=$GITHUB_SHA,AppVersion=$version" \
+            --query 'Command.CommandId' --output text)"
+          echo "SSM command ID: $command_id"
+
+          for attempt in {1..60}; do
+            if result="$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "$INSTANCE_ID" --output json)"; then
+              status="$(jq -r '.Status' <<< "$result")"
+              case "$status" in
+                Pending|InProgress|Delayed|Cancelling) ;;
+                *)
+                  jq -r '.StandardOutputContent, .StandardErrorContent' <<< "$result"
+                  echo "Deployment status: $status"
+                  [[ "$status" == "Success" ]]
+                  exit
+                  ;;
+              esac
+            fi
+            sleep 5
+          done
+
+          echo "Timed out waiting for SSM. Check command $command_id in Run Command."
+          exit 1
